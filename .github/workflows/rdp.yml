@@ -11,7 +11,7 @@ jobs:
       GIST_ID: ${{ secrets.GIST_ID }}
       GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
     steps:
-      - name: Quraşdır və tunelləri aç
+      - name: Quraşdır və tuneli aç
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -23,11 +23,6 @@ jobs:
               -Body $body -ContentType 'application/json' | Out-Null
           }
           Set-State @{ status = 'installing' }
-
-          # RDP
-          Set-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -Value 0
-          Enable-NetFirewallRule -DisplayGroup 'Remote Desktop'
-          net user runneradmin $pw | Out-Null
 
           # VNC
           choco install tightvnc -y --no-progress --installarguments="SET_USEVNCAUTHENTICATION=1 VALUE_OF_USEVNCAUTHENTICATION=1 SET_PASSWORD=1 VALUE_OF_PASSWORD=$pw SET_USECONTROLAUTHENTICATION=1 VALUE_OF_USECONTROLAUTHENTICATION=1 SET_CONTROLPASSWORD=1 VALUE_OF_CONTROLPASSWORD=$pw" | Out-Null
@@ -46,30 +41,20 @@ jobs:
           Start-Process python -ArgumentList '-m','websockify','--web',"$here\noVNC-1.4.0",'6080','127.0.0.1:5900' `
             -RedirectStandardOutput "$here\ws.out" -RedirectStandardError "$here\ws.err" -WindowStyle Hidden
 
-          # Cloudflare tunnel (noVNC üçün)
+          # Cloudflare tunnel
           Invoke-WebRequest https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe -OutFile "$here\cf.exe"
           Start-Process "$here\cf.exe" -ArgumentList 'tunnel','--url','http://127.0.0.1:6080','--no-autoupdate' `
             -RedirectStandardOutput "$here\cf.out" -RedirectStandardError "$here\cf.err" -WindowStyle Hidden
 
-          # bore tunel (RDP üçün)
-          Invoke-WebRequest https://github.com/ekzhang/bore/releases/download/v0.5.1/bore-v0.5.1-x86_64-pc-windows-msvc.zip -OutFile bore.zip
-          Expand-Archive bore.zip -DestinationPath "$here\bore"
-          Start-Process "$here\bore\bore.exe" -ArgumentList 'local','3389','--to','bore.pub' `
-            -RedirectStandardOutput "$here\bore.out" -RedirectStandardError "$here\bore.err" -WindowStyle Hidden
-
-          # ünvanları tap (loga yazılmır)
-          $novnc = ''; $rdp = ''
-          for ($i = 0; $i -lt 60 -and (-not $novnc -or -not $rdp); $i++) {
+          $novnc = ''
+          for ($i = 0; $i -lt 60 -and -not $novnc; $i++) {
             Start-Sleep 2
             $t = (Get-Content "$here\cf.err","$here\cf.out" -Raw -ErrorAction SilentlyContinue) -join ' '
             if ($t -match 'https://[a-z0-9-]+\.trycloudflare\.com') { $novnc = $Matches[0] }
-            $b = (Get-Content "$here\bore.out","$here\bore.err" -Raw -ErrorAction SilentlyContinue) -join ' '
-            if ($b -match 'bore\.pub:\d+') { $rdp = $Matches[0] }
           }
-          if (-not $novnc -or -not $rdp) { Set-State @{ status = 'error' }; throw 'Tunel açılmadı' }
+          if (-not $novnc) { Set-State @{ status = 'error' }; throw 'Tunel açılmadı' }
           Write-Host "::add-mask::$novnc"
-          Write-Host "::add-mask::$rdp"
-          Set-State @{ status = 'ready'; novnc = $novnc; rdp = $rdp }
+          Set-State @{ status = 'ready'; novnc = $novnc }
           Write-Host 'Hazırdır'
 
           $end = (Get-Date).AddMinutes(345)

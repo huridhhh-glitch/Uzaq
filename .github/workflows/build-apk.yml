@@ -23,11 +23,11 @@ jobs:
       - name: Zip-i aç
         run: unzip -q UzaqWindows.zip -d src
 
-      - name: APK yığ
+      - name: İmzalı APK yığ
         working-directory: src/UzaqWindows
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleRelease --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
           name: UzaqWindows-apk
-          path: src/UzaqWindows/app/build/outputs/apk/debug/app-debug.apk
+          path: src/UzaqWindows/app/build/outputs/apk/release/app-release.apk
